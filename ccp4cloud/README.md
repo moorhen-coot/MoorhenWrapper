@@ -8,8 +8,12 @@ CCP4 is reinstalled. Originals: gitlab.com/CCP4/jsCoFE (`develop`).
 | `common.tasks.webcoot.js` | `js-common/tasks/` |
 | `cofe.communication.js` | `js-client/` |
 
-`webcoot.js` and `webcoot.html` (install location `js-lib/webCoot/`) live in `src/` and are copied into `dist/` by
-the build. The Moorhen bundle itself (`npm run build-cloud`) is deployed by copying `dist/.` into `js-lib/webCoot/`. It contains
+`webcoot.js` and `webcoot.html` (install location `js-lib/webCoot/`) are built from `src/`: `src/webcoot.ts` is
+compiled to `dist/webcoot.js` (readable, not minimized) and `src/webcoot.html` is copied to `dist/`.
+The view-only page that replaces the GemmiMol viewer is built the same way: `src/webcoot_viewer.ts` is compiled to
+`dist/webcoot_viewer.js` and `src/webcoot_viewer.html` is copied to `dist/`. The page takes the same `[[...]]`
+template parameters as the GemmiMol one (see the comment at its top) and only passes them to `runWebCootViewer`. The
+repo-root `webcoot_viewer.html` is its standalone test page, running the same script (`npm run test-cloud`). The Moorhen bundle itself (`npm run build-cloud`) is deployed by copying `dist/.` into `js-lib/webCoot/`. It contains
 the Moorhen web component and this repo's CCP4 Cloud helpers (`src/ccp4cloudHelpers.ts`), exposed as the `moorhen`
 global: `registerMoorhenWebComponent`, `createCallbackBackupStorage`, `loadCloudDictionary`, `getCloudExitData`.
 See `MOORHEN_HOST_API.md` at the repo root. Do not copy the repo-root `webcoot.html` there: it is the standalone test page.

@@ -1,0 +1,61 @@
+<!doctype html>
+
+<!--
+ *
+ *  =================================================================
+ *
+ *  **** Module  :  webcoot_viewer.html
+ *       ~~~~~~~~~
+ *  **** Project :  jsCoFE - javascript-based Cloud Front End
+ *       ~~~~~~~~~
+ *  **** Content :  Moorhen view-only HTML bootstrap file
+ *       ~~~~~~~~~
+ *
+ *  Replaces the GemmiMol viewer page. Same template parameters, filled in
+ *  by jsrview.viewer.js (see makeGemmiMolHtml), in double square brackets:
+ *    prefix       js-lib/webCoot (moorhen.js, webcoot_viewer.js, MoorhenAssets/)
+ *    xyz_uri      structure (.pdb / .mmcif)
+ *    lib_uri      ligand dictionary (.cif)
+ *    ligands      JSON list of the custom ligand codes in lib_uri
+ *    map_uri      CCP4 map
+ *    diffmap_uri  CCP4 difference map
+ *    mtz_uri      MTZ file
+ *    mapLabels    "F,PHI,F,PHI,...": pairs 1, 3, ... are maps, 2, 4, ...
+ *                 difference maps (as in GemmiMol); an empty F skips a pair.
+ *                 Empty: maps are detected from the MTZ columns.
+ *
+ *  The viewer itself is webcoot_viewer.js (src/webcoot_viewer.ts).
+ *  The page is written into an about:blank iframe (document.write), so
+ *  relative URLs resolve against the jsCoFE page.
+ *
+ *  =================================================================
+ *
+-->
+
+<html lang="en" class="stop-scrolling">
+<head>
+  <title>Moorhen</title>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+</head>
+<body>
+  <noscript>You need to enable JavaScript to run this app.</noscript>
+  <div id="root"></div>
+  <script>// See https://github.com/facebook/react/issues/20829#issuecomment-802088260
+    if (!crossOriginIsolated)  SharedArrayBuffer = ArrayBuffer;
+  </script>
+  <script src="[[prefix]]/moorhen.js" charset="utf-8"></script>
+  <script src="[[prefix]]/webcoot_viewer.js" charset="utf-8"></script>
+  <script>
+    runWebCootViewer({
+      xyz_uri     : "[[xyz_uri]]",
+      lib_uri     : "[[lib_uri]]",
+      ligands     : [[ligands]],
+      map_uri     : "[[map_uri]]",
+      diffmap_uri : "[[diffmap_uri]]",
+      mtz_uri     : "[[mtz_uri]]",
+      mapLabels   : "[[mapLabels]]",
+    });
+  </script>
+</body>
+</html>

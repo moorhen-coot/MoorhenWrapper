@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Standalone test page for src/webcoot_viewer.html: the same page with the tutorial files filled in.
+     Run it with `npm run test-cloud` (see package.json). -->
+<html lang="en" class="stop-scrolling">
+<head>
+  <title>Moorhen</title>
+  <base href="[[baseurl]]" />
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+</head>
+<body>
+  <noscript>You need to enable JavaScript to run this app.</noscript>
+  <div id="root"></div>
+  <script>// See https://github.com/facebook/react/issues/20829#issuecomment-802088260
+    if (!crossOriginIsolated)  SharedArrayBuffer = ArrayBuffer;
+  </script>
+  <script src="./moorhen.js" charset="utf-8"></script>
+  <script src="./webcoot_viewer.js" charset="utf-8"></script>
+  <script>
+    runWebCootViewer({
+      xyz_uri     : "./MoorhenAssets/tutorials/moorhen-tutorial-structure-number-1.ent",
+      lib_uri     : "./MoorhenAssets/tutorials/NUT.cif",
+      ligands     : ["NUT"],
+      map_uri     : "",
+      diffmap_uri : "",
+      mtz_uri     : "./MoorhenAssets/tutorials/moorhen-tutorial-map-number-1.mtz",
+      mapLabels   : "FWT,PHWT,DELFWT,PHDELWT",
+    });
+  </script>
+</body>
+</html>

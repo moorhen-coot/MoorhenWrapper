@@ -11,8 +11,43 @@ const paths = {
     publicAssets: path.resolve(__dirname, "node_modules", "moorhen", "public"),
 };
 
-module.exports = (env, argv) => {
+// jsCoFE host scripts, left readable (not minimized):
+//   src/webcoot.ts -> dist/webcoot.js (model building, sets window.runWebCoot)
+//   src/webcoot_viewer.ts -> dist/webcoot_viewer.js (view only, sets window.runWebCootViewer)
+// Plain scripts (no library): they read the `moorhen` global.
+const webcootConfig = {
+    name: "webcoot",
+    dependencies: ["moorhen"], // after the moorhen build, whose output.clean empties dist/
+    entry: {
+        webcoot: path.join(paths.src, "webcoot.ts"),
+        webcoot_viewer: path.join(paths.src, "webcoot_viewer.ts"),
+    },
+    target: "web",
+    devtool: false,
+    optimization: { minimize: false },
+    cache: false,
+    output: {
+        filename: "[name].js",
+        path: paths.dist,
+    },
+    module: {
+        rules: [
+            {
+                test: /\.ts$/,
+                // ES2020 keeps async/await and ?. as written, so the output reads like the source
+                use: { loader: "ts-loader", options: { transpileOnly: true, compilerOptions: { target: "es2020" } } },
+                exclude: /node_modules/,
+            },
+        ],
+    },
+    resolve: { extensions: [".ts", ".js"] },
+};
+
+module.exports = (env, argv) => [moorhenConfig(env, argv), webcootConfig];
+
+const moorhenConfig = (env, argv) => {
     return {
+        name: "moorhen",
         plugins: [
             new webpack.DefinePlugin({
                 process: { env: {} },
@@ -29,16 +64,14 @@ module.exports = (env, argv) => {
                         to: paths.dist,
                         toType: "dir",
                     },
-                    // jsCoFE host files, deployed to js-lib/webCoot/ alongside the bundle.
-                    // Marked as minimized so Terser leaves them readable.
+                    // jsCoFE host page, deployed to js-lib/webCoot/ alongside the bundle
                     {
                         from: path.join(paths.src, "webcoot.html"),
                         to: paths.dist,
                     },
-                    {
-                        from: path.join(paths.src, "webcoot.js"),
+                                        {
+                        from: path.join(paths.src, "webcoot_viewer.html"),
                         to: paths.dist,
-                        info: { minimized: true },
                     },
                 ],
             }),

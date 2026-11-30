@@ -19,6 +19,8 @@
     "scripts": {
         "build-cloud-dev": "webpack  --mode development --devtool inline-source-map --env destination='ccp4Cloud'",
         "build-cloud": "webpack --mode production --env destination='ccp4Cloud'",
+        "serve-test": "for f in webcoot webcoot_viewer; do sed 's|\\[\\[baseurl\\]\\]|./|' $f.html > dist/test_$f.html; done && cd dist && python3 ../SimpleCrossOriginServer.py ${PORT:-8000}",
+        "test-cloud": "npm run build-cloud-dev && npm run serve-test",
         "force-install": "rm -rf node_modules/moorhen && rm package-lock.json && npm cache clean --force && npm install"
     },
     "repository": {
@@ -31,6 +33,6 @@
     },
     "homepage": "https://github.com/moorhen-coot/MoorhenWrapper#readme",
     "dependencies": {
-        "moorhen": "1.1.0"
+        "moorhen": "1.2-beta.0"
     }
 }
