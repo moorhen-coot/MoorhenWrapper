@@ -222,6 +222,7 @@ async function launchApp(params: WebCootParams): Promise<void> {
     element.style.height = "100%";
     root.appendChild(element);
     const instance = await element.getMoorhenInstance();
+    moorhenInstance = instance; // used by onExit (Exit menu entry and jsCoFE's 'call_exit' message)
     instance.representation.defaultStyle = "CBs";
 
     // only model building is supported: jsCoFE never launches the 'view'/'view-update' modes
