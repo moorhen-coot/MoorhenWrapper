@@ -13,5 +13,5 @@ export type {
     CloudBackup,
     BackupStorageCallbacks,
 } from "moorhen/web-component";
-export { loadCloudDictionary, getCloudExitData } from "./ccp4cloudHelpers";
+export { loadCloudDictionary, getCloudExitData, restoreCloudView } from "./ccp4cloudHelpers";
 export type { CloudExitData, CloudViewData } from "./ccp4cloudHelpers";

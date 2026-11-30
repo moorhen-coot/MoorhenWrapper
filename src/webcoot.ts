@@ -17,7 +17,7 @@
  */
 
 import type * as MoorhenBundle from "./ccp4cloud";
-import type { CloudBackup, CloudExitData, MoorhenInstance, MtzMapRequest, StoredPreferences } from "./ccp4cloud";
+import type { CloudBackup, CloudExitData, CloudViewData, MoorhenInstance, MtzMapRequest, StoredPreferences } from "./ccp4cloud";
 
 // the `moorhen` global (moorhen.js) is declared in moorhen-global.d.ts
 declare global {
@@ -39,6 +39,7 @@ type WebCootParams = {
     no_data_msg?: string;
     preferences: StoredPreferences;
     sf_meta: unknown;
+    viewSettings?: Partial<CloudViewData> | null; // view_settings.json saved on a previous exit
     wdirURL?: string;
 };
 
@@ -48,13 +49,13 @@ const rootId = "root";
 let sf_meta: unknown = null;
 let urlPrefix = "js-lib/webCoot/MoorhenAssets";
 // the jsCoFE server maps this path to $CLIBD_MON (CCP4 monomer library), see server.fe.communicate.js
-let monomerLibrary = "js-lib/webCoot/baby-gru/monomers";
+let monomerLibrary = "js-lib/webCoot/MoorhenAssets/monomers";
 
 // document.currentScript is only set while this script is first executed
 const scriptParameter = document.currentScript?.getAttribute("data-parameter");
 if (scriptParameter != null) {
     urlPrefix = scriptParameter + "/MoorhenAssets";
-    monomerLibrary = scriptParameter + "/baby-gru/monomers";
+    monomerLibrary = scriptParameter + "/MoorhenAssets/monomers";
 }
 
 let BACKUPS: CloudBackup[] = [];
@@ -236,6 +237,8 @@ async function launchApp(params: WebCootParams): Promise<void> {
     });
 
     await loadInputFiles(instance, params.inputFiles);
+    // after loading: loading centres on the last molecule
+    moorhen.restoreCloudView(instance, params.viewSettings);
 }
 
 function runWebCoot(params: WebCootParams): void {

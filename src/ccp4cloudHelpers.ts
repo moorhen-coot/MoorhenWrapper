@@ -6,7 +6,8 @@
  *
  * WARNING: they use Moorhen internals that are not part of Moorhen's public API, so a Moorhen upgrade can
  * break them without a type error. Re-check these when upgrading Moorhen:
- * - `instance.store.getState().sceneSettings` fields and `glRef.quat` (view data)
+ * - `instance.store.getState().sceneSettings` fields and `glRef.quat` (view data), and the `glRef/setQuat`
+ *   action (restoreCloudView)
  * - `instance.commandCentre.history.headIsDetached` / `getModifiedMolNo()` (modified molecules)
  * - `molecule.ligandDicts`, `isLigand`, `isMRSearchModel`, `getAtoms()`, `cacheLigandDict()`
  * - the Coot commands `read_dictionary_string`, `get_monomer_and_position_at`, `molecule_to_mmCIF_string`
@@ -182,4 +183,60 @@ export async function getCloudExitData(instance: MoorhenInstance): Promise<Cloud
     };
 
     return { viewData, molData, ligData };
+}
+
+/**
+ * Restore a view saved by getCloudExitData (view_settings.json, passed back by CCP4 Cloud as `viewSettings`).
+ * Call it after the input files are loaded: loading centres on the last molecule and would override the origin.
+ * Fields missing from an older file are left as they are.
+ *
+ * TODO(Moorhen): the orientation has no public setter, so it goes through the internal `glRef/setQuat` action.
+ * Moorhen's own session restore (MoorhenTimeCapsule.loadSessionData) applies a viewDataSession, and from 1.2
+ * it also converts fog/clip through sessionCamera and snaps the camera. Once that is exposed as public API
+ * (e.g. `instance.session.applyViewData(viewData)`), call it here instead.
+ */
+export function restoreCloudView(instance: MoorhenInstance, viewData: Partial<CloudViewData> | null | undefined): void {
+    if (!viewData) {
+        return;
+    }
+    const scene = instance.sceneSettings;
+    const apply = <T>(value: T | undefined, setter: (value: T) => void) => {
+        if (value !== undefined && value !== null) {
+            setter(value);
+        }
+    };
+
+    apply(viewData.origin, scene.setOrigin);
+    apply(viewData.ambientLight, scene.setAmbient);
+    apply(viewData.specularLight, scene.setSpecular);
+    apply(viewData.diffuseLight, scene.setDiffuse);
+    apply(viewData.lightPosition, scene.setLightPosition);
+    apply(viewData.specularPower, scene.setSpecularPower);
+    apply(viewData.zoom, scene.setZoom);
+    apply(viewData.fogStart, scene.setFogStart);
+    apply(viewData.fogEnd, scene.setFogEnd);
+    // stored negated, see getCloudExitData
+    apply(viewData.clipStart, value => scene.setClipStart(value * -1));
+    apply(viewData.clipEnd, scene.setClipEnd);
+    apply(viewData.quat4, quat => instance.dispatch({ type: "glRef/setQuat", payload: quat }));
+    apply(viewData.backgroundColor, scene.setBackgroundColor);
+    apply(viewData.doPerspectiveProjection, scene.setDoPerspectiveProjection);
+    apply(viewData.edgeDetection, edge => {
+        scene.setEdgeDetectDepthScale(edge.depthScale);
+        scene.setEdgeDetectDepthThreshold(edge.depthThreshold);
+        scene.setEdgeDetectNormalScale(edge.normalScale);
+        scene.setEdgeDetectNormalThreshold(edge.normalThreshold);
+        scene.setDoEdgeDetect(edge.enabled);
+    });
+    apply(viewData.shadows, scene.setDoShadow);
+    apply(viewData.ssao, ssao => {
+        scene.setSsaoBias(ssao.bias);
+        scene.setSsaoRadius(ssao.radius);
+        scene.setDoSSAO(ssao.enabled);
+    });
+    apply(viewData.blur, blur => {
+        scene.setDepthBlurDepth(blur.depth);
+        scene.setDepthBlurRadius(blur.radius);
+        scene.setUseOffScreenBuffers(blur.enabled);
+    });
 }
