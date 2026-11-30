@@ -6,11 +6,10 @@ CCP4 is reinstalled. Originals: gitlab.com/CCP4/jsCoFE (`develop`).
 | File | Install location (under `share/jscofe/`) |
 |---|---|
 | `common.tasks.webcoot.js` | `js-common/tasks/` |
-| `webcoot.js` | `js-lib/webCoot/` |
-| `webcoot.html` | `js-lib/webCoot/` (unchanged, kept for reference) |
 | `cofe.communication.js` | `js-client/` |
 
-The Moorhen bundle itself (`npm run build-cloud`) is deployed by copying `dist/.` into `js-lib/webCoot/`. It contains
+`webcoot.js` and `webcoot.html` (install location `js-lib/webCoot/`) live in `src/` and are copied into `dist/` by
+the build. The Moorhen bundle itself (`npm run build-cloud`) is deployed by copying `dist/.` into `js-lib/webCoot/`. It contains
 the Moorhen web component and this repo's CCP4 Cloud helpers (`src/ccp4cloudHelpers.ts`), exposed as the `moorhen`
 global: `registerMoorhenWebComponent`, `createCallbackBackupStorage`, `loadCloudDictionary`, `getCloudExitData`.
 See `MOORHEN_HOST_API.md` at the repo root. Do not copy the repo-root `webcoot.html` there: it is the standalone test page.

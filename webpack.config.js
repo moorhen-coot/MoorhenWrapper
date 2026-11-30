@@ -29,6 +29,17 @@ module.exports = (env, argv) => {
                         to: paths.dist,
                         toType: "dir",
                     },
+                    // jsCoFE host files, deployed to js-lib/webCoot/ alongside the bundle.
+                    // Marked as minimized so Terser leaves them readable.
+                    {
+                        from: path.join(paths.src, "webcoot.html"),
+                        to: paths.dist,
+                    },
+                    {
+                        from: path.join(paths.src, "webcoot.js"),
+                        to: paths.dist,
+                        info: { minimized: true },
+                    },
                 ],
             }),
         ],
