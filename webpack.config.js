@@ -11,16 +11,15 @@ const paths = {
     publicAssets: path.resolve(__dirname, "node_modules", "moorhen", "public"),
 };
 
-// jsCoFE host scripts, left readable (not minimized):
-//   src/webcoot.ts -> dist/webcoot.js (model building, sets window.runWebCoot)
-//   src/webcoot_viewer.ts -> dist/webcoot_viewer.js (view only, sets window.runWebCootViewer)
-// Plain scripts (no library): they read the `moorhen` global.
+// jsCoFE host script, left readable (not minimized):
+//   src/webcoot.ts -> dist/webcoot.js, used by both host pages: webcoot.html (window.runWebCoot)
+//   and webcoot_viewer.html (window.runWebCootViewer)
+// Plain script (no library): it reads the `moorhen` global.
 const webcootConfig = {
     name: "webcoot",
     dependencies: ["moorhen"], // after the moorhen build, whose output.clean empties dist/
     entry: {
         webcoot: path.join(paths.src, "webcoot.ts"),
-        webcoot_viewer: path.join(paths.src, "webcoot_viewer.ts"),
     },
     target: "web",
     devtool: false,

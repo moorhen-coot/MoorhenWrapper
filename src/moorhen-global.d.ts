@@ -1,6 +1,6 @@
 /*
  * The `moorhen` global defined by moorhen.js (UMD library "moorhen", built from src/ccp4cloud.ts),
- * used by the jsCoFE host scripts webcoot.ts and webcoot_viewer.ts.
+ * used by the jsCoFE host script webcoot.ts.
  */
 import type * as MoorhenBundle from "./ccp4cloud";
 

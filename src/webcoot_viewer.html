@@ -13,7 +13,7 @@
  *
  *  Replaces the GemmiMol viewer page. Same template parameters, filled in
  *  by jsrview.viewer.js (see makeGemmiMolHtml), in double square brackets:
- *    prefix       js-lib/webCoot (moorhen.js, webcoot_viewer.js, MoorhenAssets/)
+ *    prefix       js-lib/webCoot (moorhen.js, webcoot.js, MoorhenAssets/)
  *    xyz_uri      structure (.pdb / .mmcif)
  *    lib_uri      ligand dictionary (.cif)
  *    ligands      JSON list of the custom ligand codes in lib_uri
@@ -24,7 +24,8 @@
  *                 difference maps (as in GemmiMol); an empty F skips a pair.
  *                 Empty: maps are detected from the MTZ columns.
  *
- *  The viewer itself is webcoot_viewer.js (src/webcoot_viewer.ts).
+ *  The viewer itself is runWebCootViewer in webcoot.js (src/webcoot.ts),
+ *  the same script as webcoot.html's.
  *  The page is written into an about:blank iframe (document.write), so
  *  relative URLs resolve against the jsCoFE page.
  *
@@ -45,7 +46,7 @@
     if (!crossOriginIsolated)  SharedArrayBuffer = ArrayBuffer;
   </script>
   <script src="[[prefix]]/moorhen.js" charset="utf-8"></script>
-  <script src="[[prefix]]/webcoot_viewer.js" charset="utf-8"></script>
+  <script src="[[prefix]]/webcoot.js" charset="utf-8"></script>
   <script>
     runWebCootViewer({
       xyz_uri     : "[[xyz_uri]]",

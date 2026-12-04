@@ -10,10 +10,11 @@ CCP4 is reinstalled. Originals: gitlab.com/CCP4/jsCoFE (`develop`).
 
 `webcoot.js` and `webcoot.html` (install location `js-lib/webCoot/`) are built from `src/`: `src/webcoot.ts` is
 compiled to `dist/webcoot.js` (readable, not minimized) and `src/webcoot.html` is copied to `dist/`.
-The view-only page that replaces the GemmiMol viewer is built the same way: `src/webcoot_viewer.ts` is compiled to
-`dist/webcoot_viewer.js` and `src/webcoot_viewer.html` is copied to `dist/`. The page takes the same `[[...]]`
-template parameters as the GemmiMol one (see the comment at its top) and only passes them to `runWebCootViewer`. The
-repo-root `webcoot_viewer.html` is its standalone test page, running the same script (`npm run test-cloud`). The Moorhen bundle itself (`npm run build-cloud`) is deployed by copying `dist/.` into `js-lib/webCoot/`. It contains
+The view-only page that replaces the GemmiMol viewer, `src/webcoot_viewer.html`, is copied to `dist/` too and runs
+the same `webcoot.js`. It takes the same `[[...]]` template parameters as the GemmiMol one (see the comment at its
+top) and only passes them to `runWebCootViewer`, which turns them into the input file list `runWebCoot` takes and
+starts Moorhen view-only. There is no `webcoot_viewer.js` any more: delete it from `js-lib/webCoot/` when deploying.
+The repo-root `webcoot_viewer.html` is its standalone test page, running the same script (`npm run test-cloud`). The Moorhen bundle itself (`npm run build-cloud`) is deployed by copying `dist/.` into `js-lib/webCoot/`. It contains
 the Moorhen web component and this repo's CCP4 Cloud helpers (`src/ccp4cloudHelpers.ts`), exposed as the `moorhen`
 global: `registerMoorhenWebComponent`, `createCallbackBackupStorage`, `loadCloudDictionary`, `getCloudExitData`.
 See `MOORHEN_HOST_API.md` at the repo root. Do not copy the repo-root `webcoot.html` there: it is the standalone test page.
@@ -55,7 +56,8 @@ See `MOORHEN_HOST_API.md` at the repo root. Do not copy the repo-root `webcoot.h
 2. The URLs passed to Moorhen are made absolute against `document.baseURI`.
 3. The asset prefix is `MoorhenAssets/` instead of `baby-gru/`, and the `window.onload` block that preloaded the Coot
    WASM module is removed.
-4. The monomer library is set to `<prefix>/MoorhenAssets/monomers` (in both `webcoot.ts` and `webcoot_viewer.ts`).
+4. The monomer library is set to `<prefix>/MoorhenAssets/monomers`, `<prefix>` being the folder `webcoot.js` is
+   loaded from.
 5. A `mode` starting with `view` opens Moorhen view-only (`viewOnly`, no backup storage); any other mode is model
    building.
 

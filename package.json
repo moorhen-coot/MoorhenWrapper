@@ -33,6 +33,6 @@
     },
     "homepage": "https://github.com/moorhen-coot/MoorhenWrapper#readme",
     "dependencies": {
-        "moorhen": "1.1.6"
+        "moorhen": "1.1.7"
     }
 }
