@@ -55,8 +55,9 @@ See `MOORHEN_HOST_API.md` at the repo root. Do not copy the repo-root `webcoot.h
 2. The URLs passed to Moorhen are made absolute against `document.baseURI`.
 3. The asset prefix is `MoorhenAssets/` instead of `baby-gru/`, and the `window.onload` block that preloaded the Coot
    WASM module is removed.
-4. The monomer library is set to `<prefix>/baby-gru/monomers`.
-5. Only model building is set up: the `view`/`view-update` branches are removed.
+4. The monomer library is set to `<prefix>/MoorhenAssets/monomers` (in both `webcoot.ts` and `webcoot_viewer.ts`).
+5. A `mode` starting with `view` opens Moorhen view-only (`viewOnly`, no backup storage); any other mode is model
+   building.
 
 **Why:**
 1. **Removing the wrapper.** Most of what the wrapper did is now Moorhen API:
@@ -72,16 +73,17 @@ See `MOORHEN_HOST_API.md` at the repo root. Do not copy the repo-root `webcoot.h
 3. **Moorhen 1.0 asset layout.** Moorhen 1.0 ships its assets under `MoorhenAssets/` and loads its own WASM from
    `MoorhenAssets/wasm/`. Keeping the preloader would have mixed two Coot builds.
 4. **Monomer library.** The jsCoFE server (`server.fe.communicate.js`) redirects requests for
-   `js-lib/webCoot/baby-gru/monomers` to CCP4's full monomer library (`$CLIBD_MON`). Without this, Moorhen uses the
-   small library bundled in `MoorhenAssets/`, and ligand dictionaries such as `IS8.cif` fail with a 404. The
-   `baby-gru` folder does not need to exist; the server only matches on the path.
-5. **Model building only.** jsCoFE only ever launches webcoot in model-building mode (`launchWebApp` defaults to it
-   and nothing passes another mode).
+   `js-lib/webCoot/MoorhenAssets/monomers/` to CCP4's full monomer library (`$CLIBD_MON`). Without this, Moorhen
+   uses the small library bundled in `MoorhenAssets/`, and ligand dictionaries such as `IS8.cif` fail with a 404.
+   (The server used to match `js-lib/webCoot/baby-gru/monomers`; that mapping is now commented out.)
+5. **View modes.** The job report viewer (`jsrview.viewer.js:startWebCoot`, called from `cofe.viewers.js:rvapi_wcviewer`)
+   launches `webcoot.html` with `view`/`view-update` modes, the same input file format, and no stored preferences
+   or work directory. The `interval` parameter of `view-update` is not acted on.
 
 ### `cofe.communication.js`: WebCoot preferences actually saved
 
-**Change:** the `saveWebCootPreferences` message handler now sets `__user_settings.webcoot_pref = edata.data` before
-calling `saveUserData()`.
+**Change:** the `saveWebCootPreferences` message handler now sets `__user_settings.webcoot_pref = edata.data` and
+sends it with an `updateUserData` request (the jsCoFE maintainers' version also calls `saveUserData()` first).
 
 **Why:** that assignment was commented out, so `saveUserData()` saved the user settings without the preferences, and
 `webcoot_pref` stayed `null`. WebCoot preferences have never persisted in CCP4 Cloud, including before Moorhen 1.0.

@@ -75,17 +75,11 @@ async function runWebCootViewer(params: WebCootViewerParams): Promise<void> {
     const element = document.createElement("moorhen-web-component") as MoorhenWebComponent;
     element.urlPrefix = prefix + "MoorhenAssets";
     // the jsCoFE server maps this path to $CLIBD_MON (CCP4 monomer library), see webcoot.ts
-    element.monomerLibraryPath = prefix + "baby-gru/monomers";
+    element.monomerLibraryPath = prefix + "MoorhenAssets/monomers";
     element.viewOnly = true;
     element.allowScripting = false;
     element.disableFileUploads = true;
-    // nothing to back up in a viewer: keep backups out of the jsCoFE origin's browser storage
-    element.backupStorage = moorhen.createCallbackBackupStorage({
-        save: async () => {},
-        load: async () => undefined,
-        remove: async () => {},
-        list: async () => [],
-    });
+    // no backupStorage: a view-only instance has nothing to back up
     // fill the iframe: no default body margin, no page scrollbars
     const root = document.getElementById("root")!;
     document.documentElement.style.height = "100%";

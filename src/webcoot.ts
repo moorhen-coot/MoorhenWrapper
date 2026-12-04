@@ -1,6 +1,10 @@
 /*
  *  =================================================================
  *
+ *    02.12.26   <--  Date of Last Modification.
+ *                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *  --------------------------------------------------------------------------
+ *
  *  **** Module  :  webcoot.ts  (built to webcoot.js)
  *       ~~~~~~~~~
  *  **** Project :  jsCoFE - javascript-based Cloud Front End
@@ -8,7 +12,7 @@
  *  **** Content :  WebCoot JS support
  *       ~~~~~~~~~
  *
- *  (C) E. Krissinel, F. Rodriguez 2023-2024
+ *  (C) E. Krissinel, F. Rodriguez, C. Degut 2023-2024
  *
  *  =================================================================
  *
@@ -33,11 +37,11 @@ type InputFile =
     | { type: "mtz"; url: string; maps: MtzMapRequest[] }; // all maps read from one MTZ file
 
 type WebCootParams = {
-    mode?: string;
+    mode?: string; // 'view...' modes open Moorhen view-only, without backups
     inputFiles: InputFile[];
     interval?: number;
     no_data_msg?: string;
-    preferences: StoredPreferences;
+    preferences?: StoredPreferences | null;
     sf_meta: unknown;
     viewSettings?: Partial<CloudViewData> | null; // view_settings.json saved on a previous exit
     wdirURL?: string;
@@ -162,7 +166,8 @@ function onWindowMessage(event: MessageEvent): void {
     const edata = event.data;
     if (edata.command == "call_exit") {
         onExit();
-    } else alert(" signals back " + JSON.stringify(edata));
+    } else if (edata.command) console.log(" signals back command=" + edata.command);
+    else console.log(" signals back edata=" + edata);
 }
 
 window.addEventListener("message", onWindowMessage, false);
@@ -199,9 +204,6 @@ async function loadInputFiles(instance: MoorhenInstance, inputFiles: InputFile[]
 }
 
 async function launchApp(params: WebCootParams): Promise<void> {
-    console.log(" >>>>>>>> window.isSecureContext=" + window.isSecureContext);
-    console.log(" >>>>>>>> window.crossOriginIsolated=" + window.crossOriginIsolated);
-
     // start-up settings must be set before the element is attached
     moorhen.registerMoorhenWebComponent();
     const element = document.createElement("moorhen-web-component") as MoorhenBundle.MoorhenWebComponent;
@@ -209,12 +211,14 @@ async function launchApp(params: WebCootParams): Promise<void> {
     element.monomerLibraryPath = absoluteURL(monomerLibrary);
     element.allowScripting = false;
     element.disableFileUploads = true;
-    element.backupStorage = moorhen.createCallbackBackupStorage({
-        save: saveBackupCallback,
-        load: loadBackupCallback,
-        remove: removeBackupCallback,
-        list: loadBackupList,
-    });
+    if (params.mode?.startsWith("view")) element.viewOnly = true;
+    else
+        element.backupStorage = moorhen.createCallbackBackupStorage({
+            save: saveBackupCallback,
+            load: loadBackupCallback,
+            remove: removeBackupCallback,
+            list: loadBackupList,
+        });
     // fill the iframe: no default body margin, no page scrollbars
     const root = document.getElementById(rootId)!;
     document.documentElement.style.height = "100%";
@@ -226,8 +230,7 @@ async function launchApp(params: WebCootParams): Promise<void> {
     moorhenInstance = instance; // used by onExit (Exit menu entry and jsCoFE's 'call_exit' message)
     instance.representation.defaultStyle = "CBs";
 
-    // only model building is supported: jsCoFE never launches the 'view'/'view-update' modes
-    await instance.preferences.import(params.preferences);
+    if (params.preferences) await instance.preferences.import(params.preferences);
     instance.preferences.onChange(savePreferencesCallback);
     instance.menuSystem?.addMainMenu({
         type: "action",

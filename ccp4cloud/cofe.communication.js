@@ -2,7 +2,7 @@
 /*
  *  =================================================================
  *
- *    03.07.26   <--  Date of Last Modification.
+ *    01.11.26   <--  Date of Last Modification.
  *                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
  *  -----------------------------------------------------------------
  *
@@ -57,7 +57,7 @@
 
 'use strict';
 
-var cofe_signals = {
+const cofe_signals = {
   taskReady       : 'task_ready',         // fired by Job Dialog's input panels
   jobStarted      : 'job_started',        // fired by JobTree
   treeUpdated     : 'tree_updated',       // fired by JobTree
@@ -86,13 +86,13 @@ let msg = '';
   if (email_inp.getValue().length<=0)
     msg += '<b>E-mail address</b> must be provided.<p>';
   else if (email_inp.element.validity.typeMismatch)
-    msg += '<b>E-mail address</b> should the correct one. Your temporary<br>' +
+    msg += '<b>E-mail address</b> must be valid. Your temporary<br>' +
            'password will be sent to the e-mail provided.<p>';
 
   if (login_inp.getValue().length<=0)
     msg += '<b>Login name</b> must be provided.<p>';
   else if (login_inp.element.validity.patternMismatch)
-    msg += '<b>Login name</b> should contain only latin letters, numbers,<br> ' +
+    msg += '<b>Login name</b> should contain only Latin letters, numbers,<br> ' +
            'underscores, dashes and dots, and must start with a letter.<p>';
 
 
@@ -196,7 +196,7 @@ function checkVersionMatch ( response,localServer_bool )  {
             '</i></b><sub>&nbsp;</sub></center>'  +
             'This version is higher than the current server version<br>' +
             '<center><sup>&nbsp;</sup><b><i>'     + appVersion() + 
-            '</b></i><sub>&nbsp;</sub></center>which may cause incompatibility.' +
+            '</i></b><sub>&nbsp;</sub></center>which may cause incompatibility.' +
             '<br><hr/>' +
             '<p>The ' + appName() + ' client is now disabled, which prevents the ' +
             'use of local applications like Coot.' +
@@ -218,7 +218,7 @@ function checkVersionMatch ( response,localServer_bool )  {
               '<center><sup>&nbsp;</sup><b><i>' + response.version + 
               '</i></b><sub>&nbsp;</sub></center>' +
               'This version is incompatible with your local version<br><center><sup>&nbsp;</sup><b><i>'
-              + appVersion() + '</b></i><sub>&nbsp;</sub></center>' +
+              + appVersion() + '</i></b><sub>&nbsp;</sub></center>' +
               '<hr/>As a result, remote job submission has been disabled. To restore ' +
               'access to the remote server, please update your local CCP4 installation ' +
               'to the latest version.<hr/></center></div>',
@@ -231,10 +231,10 @@ function checkVersionMatch ( response,localServer_bool )  {
           // this works if server is updated in the midst of user's session
           new MessageBoxF ( appName() + ' update notice',
               '<div style="width:500px"><center><h2>' + appName() + ' Update Notice</h2>' +
-              + appName() + ' server has been updated to version<br><center><sup>&nbsp;</sup><b><i>' +
+              appName() + ' server has been updated to version<br><center><sup>&nbsp;</sup><b><i>' +
               response.version + '</i></b><sub>&nbsp;</sub></center>' +
               'This version is incompatible with your local version<br><center><sup>&nbsp;</sup><b><i>'
-              + appVersion() + '</b></i><sub>&nbsp;</sub></center>' +
+              + appVersion() + '</i></b><sub>&nbsp;</sub></center>' +
               '<hr/>The ' + appName() + ' interface will now update in your browser. This update ' +
               'will require a restart of your session, and you will be logged out.<br>' +
               'Please log in again after the update is complete. Your projects and data will be ' +
@@ -262,12 +262,12 @@ let json = null;
   } catch(e) {
     new MessageBox ( 'Unsuitable data',
       '<div style="width:500px"><h2>Unsuitable data</h2>' +
-      '<p>Unsuitable data encountered when sending data to ' + appName() +
+      '<p>Unsuitable data encountered when sending data to the ' + appName() +
       ' server. Usually this is caused by using symbols from a non-Latin ' +
       'alphabet or rare special characters.' +
-      '<p>Try repeating your actions making sure that your keyboard is on ' +
-      'English register. If this does not help, close this page or tab in ' +
-      'your browser and log on ' + appName() + ' again. Ultimately, contact ' +
+      '<p>Try repeating your actions, making sure that your keyboard is set to ' +
+      'the English layout. If this does not help, close this page or tab in ' +
+      'your browser and log in to ' + appName() + ' again. Ultimately, contact ' +
       appName() + ' support.</div>', 'msg_error' );
   }
   return json;
@@ -899,13 +899,13 @@ function local_command ( cmd,data_obj,command_title,function_response )  {
     .always ( function(){
       if (__lid_open && (start_time>__lid_open_time))  {
         __local_queue.shift();
-        processServerQueue();
+        processLocalQueue();
       }
     })
     .fail   ( function(xhr,err){
       if (__lid_open && (start_time>__lid_open_time))  {
         if (function_response && (!function_response(null)))
-          MessageAJAXFailure(command_title,xhr,err);
+          MessageAJAXFailure ( command_title,xhr,err );
       }
     });
   }
@@ -1267,7 +1267,7 @@ function onWindowMessage ( event ) {
           if (rdata.project_missing)  {
             new MessageBox (  'Project not found',
                               '<div style="width:350px"><h3>Project "' + edata.meta.project +
-                              '" is not found on server</h3>' +
+                              '" was not found on the server</h3>' +
                               '<i>This is a bug, please report</i>.</div>',
                               'msg_error'
                             );
@@ -1344,15 +1344,15 @@ function onWindowMessage ( event ) {
 
   } else if (edata.command=='saveWebCootPreferences')  {
 
-    __user_settings.webcoot_pref = edata.data;
     saveUserData ( 'WebCoot preferences update' );
-    // let userData   = new UserData();
-    // userData.login = __login_id;
-    // userData.pwd   = '';  // can save only some records without password
-    // __user_settings.webcoot_pref = edata.data;
-    // userData.settings  = __user_settings;
-    // serverRequest ( fe_reqtype.updateUserData,userData,
-    //                 'WebCoot preferences update',function(response){} );
+
+    let userData   = new UserData();
+    userData.login = __login_id;
+    userData.pwd   = '';  // can save only some records without password
+    __user_settings.webcoot_pref = edata.data;
+    userData.settings  = __user_settings;
+    serverRequest ( fe_reqtype.updateUserData,userData,
+                    'WebCoot preferences update',function(response){} );
 
   }
 
@@ -1407,7 +1407,7 @@ function getRemoteFEStatusMessage()  {
       break;
     case remote_jobs_server_code.not_responding :
         msg = 'The remote server is not connected, likely due to incorrect ' +
-              ' or no user credentials (login name or password) ' +
+              'or no user credentials (login name or password) ' +
               'specified in Settings.';
         break;
     default : ;

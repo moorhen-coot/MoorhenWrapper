@@ -2,7 +2,7 @@
 /*
  *  =================================================================
  *
- *    03.02.25   <--  Date of Last Modification.
+ *    02.12.26   <--  Date of Last Modification.
  *                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
  *  -----------------------------------------------------------------
  *
@@ -13,7 +13,7 @@
  *  **** Content :  Web-Coot Model Building Task Class
  *       ~~~~~~~~~
  *
- *  (C) E. Krissinel, A. Lebedev 2023-2025
+ *  (C) E. Krissinel, A. Lebedev 2023-2026
  *
  *  =================================================================
  *
@@ -37,9 +37,9 @@ function TaskWebCoot()  {
              else  TaskTemplate.call ( this );
 
   this._type     = 'TaskWebCoot';
-  this.name      = 'webcoot (interactive model building)';
-  this.setOName ( 'webcoot' );  // default output file name template
-  this.title     = 'Model Building with WebCoot/Moorhen';
+  this.name      = 'moorhen (interactive model building)';
+  this.setOName ( 'moorhen' );  // default output file name template
+  this.title     = 'Model Building with Moorhen (aka Web-Coot)';
   this.nc_type   = 'browser-secure';   // job runs in-browser
   this.fasttrack = true;  // forces immediate execution
 
