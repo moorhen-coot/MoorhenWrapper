@@ -86,7 +86,9 @@ const moorhenConfig = (env, argv) => {
             clean: true,
             filename: "moorhen.js",
             path: paths.dist,
-            publicPath: "./",
+            // lazy chunks are fetched from the folder moorhen.js was loaded from, not the page: under jsCoFE the page
+            // (an about:srcdoc iframe) resolves against the jsCoFE root, not js-lib/webCoot
+            publicPath: "auto",
             library: "moorhen",
             libraryTarget: "umd",
             umdNamedDefine: true,

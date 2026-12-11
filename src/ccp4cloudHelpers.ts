@@ -8,8 +8,9 @@
  * break them without a type error. Re-check these when upgrading Moorhen:
  * - `instance.store.getState().sceneSettings` fields and `glRef.quat` (view data), and the `glRef/setQuat`
  *   action (restoreCloudView)
- * - `instance.commandCentre.history.headIsDetached` / `getModifiedMolNo()` (modified molecules)
- * - `molecule.ligandDicts`, `isLigand`, `isMRSearchModel`, `getAtoms()`, `cacheLigandDict()`
+ * - `instance.commandCentre.history.headIsDetached` / `getModifiedMolNo()` (modified molecules, only without
+ *   trackCloudChanges)
+ * - `molecule.ligandDicts`, `isLigand`, `isMRSearchModel`, `cacheLigandDict()`
  * - the Coot commands `read_dictionary_string`, `get_monomer_and_position_at`, `molecule_to_mmCIF_string`
  *   and `close_molecule`
  *
@@ -113,24 +114,49 @@ export async function loadCloudDictionary(instance: MoorhenInstance, url: string
     });
 }
 
+/** Per instance: the molecules there when trackCloudChanges was called, and those changed since */
+const trackedChanges = new WeakMap<MoorhenInstance, { initial: Set<string>; changed: Set<string> }>();
+
+/**
+ * Start recording which molecules the user changes, for getCloudExitData. Call it once the input files are
+ * loaded: from then on, a molecule whose atoms change, or one added (made by the user, fetched...), is saved
+ * on exit. Changed back by undo, it is still saved (unchanged), as before.
+ * Moorhen tells of every change of a molecule's atoms (newMoleculeChangedCallback), whether made by a Coot
+ * command or by an edit of its structure on the main thread, which Coot's command history does not see.
+ */
+export function trackCloudChanges(instance: MoorhenInstance): void {
+    const tracked = { initial: new Set(instance.getMoleculeList().map(molecule => molecule.uniqueId)), changed: new Set<string>() };
+    trackedChanges.set(instance, tracked);
+    instance.newMoleculeChangedCallback(uid => tracked.changed.add(uid));
+}
+
 /**
  * Collect what CCP4 Cloud saves on exit:
  * - `viewData`: the scene settings and orientation (view_settings.json)
- * - `molData`: molecules modified since loading (all of them if the history head is detached) and
- *   molecular-replacement search models, ligand molecules excluded
+ * - `molData`: molecules changed or added since trackCloudChanges (without it: those Coot's command history
+ *   says were modified, all of them if its head is detached) and molecular-replacement search models,
+ *   ligand molecules excluded. Coordinates as `files.save` gives them: PDB, and mmCIF followed by the
+ *   dictionaries of the molecule's ligands
  * - `ligData`: one dictionary per compound across all molecules, plus those from loadCloudDictionary;
  *   the first one seen wins
  */
 export async function getCloudExitData(instance: MoorhenInstance): Promise<CloudExitData> {
     const molecules = instance.getMoleculeList();
-    const history = instance.commandCentre.history;
-    const modified = history.headIsDetached ? molecules.map(molecule => molecule.molNo) : history.getModifiedMolNo();
-    const selected = molecules.filter(molecule => !molecule.isLigand && (molecule.isMRSearchModel || modified.includes(molecule.molNo)));
+    const tracked = trackedChanges.get(instance);
+    let isModified: (molecule: (typeof molecules)[number]) => boolean;
+    if (tracked) {
+        isModified = molecule => tracked.changed.has(molecule.uniqueId) || !tracked.initial.has(molecule.uniqueId);
+    } else {
+        const history = instance.commandCentre.history;
+        const modified = history.headIsDetached ? molecules.map(molecule => molecule.molNo) : history.getModifiedMolNo();
+        isModified = molecule => modified.includes(molecule.molNo);
+    }
+    const selected = molecules.filter(molecule => !molecule.isLigand && (molecule.isMRSearchModel || isModified(molecule)));
     const molData = await Promise.all(
         selected.map(async molecule => ({
             molName: molecule.name,
-            pdbData: await molecule.getAtoms("pdb"),
-            mmcifData: await molecule.getAtoms("mmcif"),
+            pdbData: await instance.files.save(molecule.uniqueId, { format: "pdb" }),
+            mmcifData: await instance.files.save(molecule.uniqueId, { format: "mmcif" }),
             isMRSearchModel: molecule.isMRSearchModel,
         }))
     );

@@ -16,7 +16,8 @@ top) and only passes them to `runWebCootViewer`, which turns them into the input
 starts Moorhen view-only. There is no `webcoot_viewer.js` any more: delete it from `js-lib/webCoot/` when deploying.
 The repo-root `webcoot_viewer.html` is its standalone test page, running the same script (`npm run test-cloud`). The Moorhen bundle itself (`npm run build-cloud`) is deployed by copying `dist/.` into `js-lib/webCoot/`. It contains
 the Moorhen web component and this repo's CCP4 Cloud helpers (`src/ccp4cloudHelpers.ts`), exposed as the `moorhen`
-global: `registerMoorhenWebComponent`, `createCallbackBackupStorage`, `loadCloudDictionary`, `getCloudExitData`.
+global: `registerMoorhenWebComponent`, `createCallbackBackupStorage`, `loadCloudDictionary`, `trackCloudChanges`,
+`getCloudExitData`, `restoreCloudView`.
 See `MOORHEN_HOST_API.md` at the repo root. Do not copy the repo-root `webcoot.html` there: it is the standalone test page.
 
 ## What changed and why

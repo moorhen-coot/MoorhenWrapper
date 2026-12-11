@@ -205,13 +205,6 @@ function fileName(url: string): string {
     return decodeURIComponent(new URL(absoluteURL(url)).pathname.split("/").pop() ?? "");
 }
 
-/** Moorhen reads a CCP4 map as a difference map when its file name contains "_diff.ccp4" */
-function mapFile(url: string, isDifference: boolean): { url: string; filename: string } {
-    const name = fileName(url);
-    if (isDifference) return { url: absoluteURL(url), filename: name.replace(/\.[^.]*$/, "") + "_diff.ccp4" };
-    return { url: absoluteURL(url), filename: /\.(map|mrc|ccp4)(\.gz)?$/i.test(name) ? name : name + ".map" };
-}
-
 async function onExit(): Promise<void> {
     if (moorhenInstance) exitCallback(await moorhen.getCloudExitData(moorhenInstance));
 }
@@ -225,13 +218,11 @@ async function loadInputFiles(instance: MoorhenInstance, inputFiles: InputFile[]
     await Promise.all(
         inputFiles.map(f => {
             let load: Promise<unknown> | null = null;
-            if (f.type == "pdb") {
-                // the molecule is named after the file name without its extension: keep the source's extension
-                const ext = new URL(absoluteURL(f.url)).pathname.match(/\.(pdb|ent|cif|mmcif)$/i);
-                const filename = f.name ? f.name + (ext ? ext[0] : ".pdb") : fileName(f.url);
-                load = instance.files.loadFiles({ url: absoluteURL(f.url), filename }, "cloud");
-            } else if (f.type == "mtz") load = instance.files.loadMtz(absoluteURL(f.url), f.maps, "cloud");
-            else if (f.type == "map") load = instance.files.loadFiles(mapFile(f.url, !!f.isDifference), "cloud");
+            // without a name, the molecule / map is named after the file (Moorhen's default)
+            if (f.type == "pdb") load = instance.files.loadFiles({ url: absoluteURL(f.url), name: f.name }, "cloud");
+            else if (f.type == "mtz") load = instance.files.loadMtz(absoluteURL(f.url), f.maps, "cloud");
+            else if (f.type == "map")
+                load = instance.files.loadFiles({ url: absoluteURL(f.url), isDifference: !!f.isDifference }, "cloud");
             return load ? load.catch(err => console.log(err)) : null;
         })
     );
@@ -270,12 +261,6 @@ async function fetchBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
     return new Uint8Array(await response.arrayBuffer());
 }
 
-function moleculeFileName(f: Extract<InputFile, { type: "pdb" }>): string {
-    // as loadInputFiles: the molecule is named after the file name without its extension
-    const ext = new URL(absoluteURL(f.url)).pathname.match(/\.(pdb|ent|cif|mmcif)$/i);
-    return f.name ? f.name + (ext ? ext[0] : ".pdb") : fileName(f.url);
-}
-
 /** What updateInput did: nothing (unchanged, or closed by the user), first load, or replaced in place */
 type UpdateResult = "none" | "loaded" | "replaced";
 
@@ -285,27 +270,20 @@ async function updateInput(instance: MoorhenInstance, tracker: UpdateTracker, da
     const f = tracker.input;
 
     if (tracker.uniqueIDs.length == 0) {
-        // first time the file can be read: load it as loadInputFiles would
-        const file = new File([data], f.type == "pdb" ? moleculeFileName(f) : fileName(f.url));
-        const loaded = f.type == "pdb" ? await instance.files.loadFiles(file, "cloud") : await instance.files.loadMtz(file, f.maps, "cloud");
+        // first time the file can be read: load it as loadInputFiles would, from the bytes already fetched
+        const loaded =
+            f.type == "pdb"
+                ? await instance.files.loadFiles({ data, filename: fileName(f.url), name: f.name }, "cloud")
+                : await instance.files.loadMtz(new File([data], fileName(f.url)), f.maps, "cloud");
         tracker.uniqueIDs = loaded.filter(item => item.type == (f.type == "pdb" ? "molecule" : "map")).map(item => item.uniqueID);
         if (tracker.uniqueIDs.length == 0) throw new Error(`nothing loaded from ${f.url}`);
         tracker.signature = signature;
         return "loaded";
-    } else if (f.type == "pdb") {
-        const molecule = instance.getMolecule(tracker.uniqueIDs[0]);
-        if (!molecule) return "none"; // closed by the user
-        await molecule.replaceModelWithCoordData(new TextDecoder().decode(data));
     } else {
-        const maps = instance.getMapList().filter(map => tracker.uniqueIDs.includes(map.uniqueId));
-        if (maps.length == 0) return "none"; // closed by the user
-        // replaceMapWithMtzFile takes a URL: hand it the bytes already fetched
-        const blobURL = URL.createObjectURL(new Blob([data]));
-        try {
-            for (const map of maps) await map.replaceMapWithMtzFile(blobURL, map.selectedColumns);
-        } finally {
-            URL.revokeObjectURL(blobURL);
-        }
+        // the molecule / maps still open (the user may have closed some), replaced in place: same IDs, view kept
+        const open = tracker.uniqueIDs.filter(id => (f.type == "pdb" ? instance.getMolecule(id) : instance.getMap(id)));
+        if (open.length == 0) return "none"; // all closed by the user
+        for (const id of open) await instance.files.replace(id, data);
     }
     // only now: a failed load or replace is retried on the next pass
     tracker.signature = signature;
@@ -393,7 +371,30 @@ function startUpdates(instance: MoorhenInstance, inputs: UpdatableInput[], inter
     pass();
 }
 
+/** Colour (0–1) of the extra MTZ maps, see showMainMapsOnly */
+const extraMapColour = { r: 1.0, g: 0.843, b: 0.0 }; // gold
+
+/**
+ * Of the maps read from one MTZ file, only the 2Fo-Fc and Fo-Fc maps are shown: the first map and the first
+ * difference map requested (jsCoFE lists 'map' and 'diff-map' first). Any other map (anomalous map, anomalous
+ * substructure, ...) is loaded hidden and, if not a difference map, in gold: the user can show it from the map card.
+ * Undefined maps (Moorhen detects them) are left as they are.
+ */
+function showMainMapsOnly(maps: MtzMapRequest[] | undefined): MtzMapRequest[] | undefined {
+    let haveMap = false;
+    let haveDiffMap = false;
+    return maps?.map(map => {
+        const isMain = map.isDifference ? !haveDiffMap : !haveMap;
+        if (map.isDifference) haveDiffMap = true;
+        else haveMap = true;
+        if (isMain) return map;
+        return { ...map, visible: false, style: map.isDifference ? map.style : { ...map.style, colour: extraMapColour } };
+    });
+}
+
 async function launchApp(params: WebCootParams, options: LaunchOptions): Promise<void> {
+    params = { ...params, inputFiles: params.inputFiles.map(f => (f.type == "mtz" ? { ...f, maps: showMainMapsOnly(f.maps) } : f)) };
+
     // start-up settings must be set before the element is attached
     moorhen.registerMoorhenWebComponent();
     const element = document.createElement("moorhen-web-component") as MoorhenBundle.MoorhenWebComponent;
@@ -401,6 +402,8 @@ async function launchApp(params: WebCootParams, options: LaunchOptions): Promise
     element.monomerLibraryPath = monomerLibrary;
     element.allowScripting = false;
     element.disableFileUploads = true;
+    // open on Moorhen's "Model Building" scene (its settings, and molecules drawn as bonds) instead of "General"
+    element.startupScene = "Model Building";
     if (options.viewOnly) element.viewOnly = true;
     else
         element.backupStorage = moorhen.createCallbackBackupStorage({
@@ -417,7 +420,6 @@ async function launchApp(params: WebCootParams, options: LaunchOptions): Promise
     element.style.height = "100%";
     root.appendChild(element);
     const instance = await element.getMoorhenInstance();
-    instance.representation.defaultStyle = "CBs";
 
     if (options.jobHost) {
         moorhenInstance = instance; // used by onExit (Exit menu entry and jsCoFE's 'call_exit' message)
@@ -451,6 +453,8 @@ async function launchApp(params: WebCootParams, options: LaunchOptions): Promise
     }
 
     await loadInputFiles(instance, params.inputFiles);
+    // what changes from now on is saved on exit (getCloudExitData)
+    if (options.jobHost) moorhen.trackCloudChanges(instance);
     // after loading: loading centres on the last molecule
     moorhen.restoreCloudView(instance, params.viewSettings);
 }
