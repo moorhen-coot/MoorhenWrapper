@@ -25,7 +25,7 @@
         <script type="text/javascript" defer="defer">
             const rootId = "root";
             const inputFiles = [
-                { type: "ligand", url: "./MoorhenAssets/tutorials/NUT.cif", codes: ["NUT"] },
+                { type: "ligand", url: "./MoorhenAssets/tutorials/NUT.cif" },
                 { type: "pdb", url: "./MoorhenAssets/tutorials/moorhen-tutorial-structure-number-1.ent", name: "mol-1" },
                 {
                     type: "mtz",
@@ -86,7 +86,7 @@
                 });
 
                 for (const f of inputFiles.filter((f) => f.type === "ligand")) {
-                    await moorhen.loadCloudDictionary(instance, absoluteURL(f.url), f.codes);
+                    await instance.dictionaries.add(absoluteURL(f.url));
                 }
                 await Promise.all(
                     inputFiles.map((f) =>

@@ -1,6 +1,6 @@
 /*
  * Bundle entry for CCP4 Cloud: the Moorhen web component plus the CCP4 Cloud helpers, exposed as the
- * `moorhen` global. jsCoFE's js-lib/webCoot/webcoot.js drives it (see MOORHEN_HOST_API.md).
+ * `moorhen` global. jsCoFE's js-lib/webCoot/webcoot.js drives it (see ccp4cloud/README.md).
  */
 export { registerMoorhenWebComponent, createCallbackBackupStorage } from "moorhen/web-component";
 export type {
@@ -13,5 +13,5 @@ export type {
     CloudBackup,
     BackupStorageCallbacks,
 } from "moorhen/web-component";
-export { loadCloudDictionary, getCloudExitData, restoreCloudView, trackCloudChanges } from "./ccp4cloudHelpers";
-export type { CloudExitData, CloudViewData } from "./ccp4cloudHelpers";
+export { getCloudExitData, restoreCloudView, startCloudUpdates } from "./ccp4cloudHelpers";
+export type { CloudExitData, CloudViewData, CloudUpdateInput } from "./ccp4cloudHelpers";

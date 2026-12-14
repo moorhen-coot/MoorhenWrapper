@@ -1,7 +1,7 @@
 /*
  *  =================================================================
  *
- *    02.12.26   <--  Date of Last Modification.
+ *    14.12.26   <--  Date of Last Modification.
  *                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
  *  --------------------------------------------------------------------------
  *
@@ -12,7 +12,7 @@
  *  **** Content :  WebCoot JS support
  *       ~~~~~~~~~
  *
- *  (C) E. Krissinel, F. Rodriguez, C. Degut 2023-2024
+ *  (C) E. Krissinel, F. Rodriguez, C. Degut 2023-2026
  *
  *  =================================================================
  *
@@ -23,11 +23,12 @@
  *   - webcoot_viewer.html (replaces the GemmiMol viewer): the page calls the global
  *       `runWebCootViewer(params)` with its template parameters.
  *  Both start Moorhen the same way (launchApp) and load an InputFile list (loadInputFiles).
+ *  'view-update' mode (files of a running job, kept up to date) is moorhen.startCloudUpdates (ccp4cloudHelpers.ts).
  *  Moorhen's assets are found next to this script (<prefix>/MoorhenAssets).
  */
 
 import type * as MoorhenBundle from "./ccp4cloud";
-import type { CloudBackup, CloudExitData, CloudViewData, MoorhenInstance, MtzMapRequest, StoredPreferences } from "./ccp4cloud";
+import type { CloudBackup, CloudExitData, CloudUpdateInput, MoorhenInstance, MtzMapRequest, StoredPreferences } from "./ccp4cloud";
 
 // the `moorhen` global (moorhen.js) is declared in moorhen-global.d.ts
 declare global {
@@ -39,7 +40,7 @@ declare global {
 
 /** Input files, as built by common.tasks.webcoot.js and jsrview.viewer.js, or by runWebCootViewer */
 type InputFile =
-    | { type: "ligand"; url: string; codes: string[] } // dictionary; codes: monomers to create ([] = register only)
+    | { type: "ligand"; url: string; codes?: string[] } // dictionary, registered for all molecules; codes (sent by jsCoFE) is not used
     | { type: "pdb"; url: string; name?: string } // structure, the molecule is named 'name' (default: the file name)
     | { type: "mtz"; url: string; maps?: MtzMapRequest[] } // all maps read from one MTZ file (none: Moorhen detects them)
     | { type: "map"; url: string; isDifference?: boolean } // CCP4 map
@@ -52,7 +53,7 @@ type WebCootParams = {
     no_data_msg?: string;
     preferences?: StoredPreferences | null;
     sf_meta: unknown;
-    viewSettings?: Partial<CloudViewData> | null; // view_settings.json saved on a previous exit
+    viewSettings?: Parameters<typeof moorhen.restoreCloudView>[1]; // view_settings.json saved on a previous exit
     wdirURL?: string;
 };
 
@@ -162,48 +163,19 @@ async function loadBackupList(): Promise<CloudBackup[]> {
     return BACKUPS;
 }
 
-function fetchFile(
-    furl: string,
-    function_success: (text: string) => void,
-    function_always: (() => void) | null,
-    function_fail: ((errcode: string) => void) | null
-): void {
-    const oReq = new XMLHttpRequest();
-
-    oReq.onload = () => {
-        function_success(oReq.responseText);
-        if (function_always) function_always();
-    };
-
-    oReq.onerror = () => {
-        if (function_fail) function_fail("communication errors");
-        if (function_always) function_always();
-    };
-
-    oReq.overrideMimeType("text/plain; charset=x-user-defined");
-    oReq.timeout = 9999999;
-    oReq.open("POST", furl, true);
-
-    try {
-        oReq.send(null);
-    } catch (e) {
-        if (function_fail) function_fail("general error");
-    }
+/**
+ * A job file as text, fetched as jsCoFE serves them (POST) and read byte for byte (charset x-user-defined).
+ * Only a failed request throws: with an HTTP error status, the text is the server's reply.
+ */
+async function fetchFile(furl: string): Promise<string> {
+    const response = await fetch(absoluteURL(furl), { method: "POST" });
+    return new TextDecoder("x-user-defined").decode(await response.arrayBuffer());
 }
 
-function onWindowMessage(event: MessageEvent): void {
-    const edata = event.data;
-    if (edata.command == "call_exit") {
-        onExit();
-    } else if (edata.command) console.log(" signals back command=" + edata.command);
-    else console.log(" signals back edata=" + edata);
-}
-
-window.addEventListener("message", onWindowMessage, false);
-
-function fileName(url: string): string {
-    return decodeURIComponent(new URL(absoluteURL(url)).pathname.split("/").pop() ?? "");
-}
+// jsCoFE asks for the model to be saved (cofe.communication.js)
+window.addEventListener("message", (event: MessageEvent) => {
+    if (event.data?.command == "call_exit") onExit();
+});
 
 async function onExit(): Promise<void> {
     if (moorhenInstance) exitCallback(await moorhen.getCloudExitData(moorhenInstance));
@@ -213,7 +185,7 @@ async function loadInputFiles(instance: MoorhenInstance, inputFiles: InputFile[]
     // dictionaries first, so that the structures loaded afterwards can use them
     for (const f of inputFiles)
         if (f.type == "ligand")
-            await moorhen.loadCloudDictionary(instance, absoluteURL(f.url), f.codes).catch(err => console.log(err));
+            await instance.dictionaries.add(absoluteURL(f.url)).catch(err => console.log(err));
 
     await Promise.all(
         inputFiles.map(f => {
@@ -228,150 +200,7 @@ async function loadInputFiles(instance: MoorhenInstance, inputFiles: InputFile[]
     );
 }
 
-/*
- * 'view-update' mode (job report buttons of running jobs: Buccaneer, ModelCraft, FitWaters, SHELXE, CCP4Build).
- * The job rewrites its output files in place; every `interval` ms the structures and MTZ files are fetched again
- * and, when their contents changed, the molecule / maps are replaced in place (the view is kept).
- * The files may not exist yet when Moorhen opens, or be half-written when fetched: a file that cannot be
- * fetched or read is simply tried again on the next pass.
- */
-type UpdatableInput = Extract<InputFile, { type: "pdb" } | { type: "mtz" }>;
-
-type UpdateTracker = {
-    input: UpdatableInput;
-    uniqueIDs: string[]; // molecule / maps created from this input, empty until first loaded
-    signature: string | null; // contents last loaded, see dataSignature
-};
-
-const defaultUpdateInterval = 5000;
-
-/** Cheap change detector: length + FNV-1a hash of the bytes */
-function dataSignature(data: Uint8Array): string {
-    let hash = 0x811c9dc5;
-    for (let i = 0; i < data.length; i++) {
-        hash ^= data[i];
-        hash = Math.imul(hash, 0x01000193);
-    }
-    return data.length + ":" + (hash >>> 0).toString(16);
-}
-
-async function fetchBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
-    const response = await fetch(absoluteURL(url), { cache: "no-store" });
-    if (!response.ok) throw new Error(`${response.status} ${response.statusText} fetching ${url}`);
-    return new Uint8Array(await response.arrayBuffer());
-}
-
-/** What updateInput did: nothing (unchanged, or closed by the user), first load, or replaced in place */
-type UpdateResult = "none" | "loaded" | "replaced";
-
-async function updateInput(instance: MoorhenInstance, tracker: UpdateTracker, data: Uint8Array<ArrayBuffer>): Promise<UpdateResult> {
-    const signature = dataSignature(data);
-    if (signature === tracker.signature) return "none";
-    const f = tracker.input;
-
-    if (tracker.uniqueIDs.length == 0) {
-        // first time the file can be read: load it as loadInputFiles would, from the bytes already fetched
-        const loaded =
-            f.type == "pdb"
-                ? await instance.files.loadFiles({ data, filename: fileName(f.url), name: f.name }, "cloud")
-                : await instance.files.loadMtz(new File([data], fileName(f.url)), f.maps, "cloud");
-        tracker.uniqueIDs = loaded.filter(item => item.type == (f.type == "pdb" ? "molecule" : "map")).map(item => item.uniqueID);
-        if (tracker.uniqueIDs.length == 0) throw new Error(`nothing loaded from ${f.url}`);
-        tracker.signature = signature;
-        return "loaded";
-    } else {
-        // the molecule / maps still open (the user may have closed some), replaced in place: same IDs, view kept
-        const open = tracker.uniqueIDs.filter(id => (f.type == "pdb" ? instance.getMolecule(id) : instance.getMap(id)));
-        if (open.length == 0) return "none"; // all closed by the user
-        for (const id of open) await instance.files.replace(id, data);
-    }
-    // only now: a failed load or replace is retried on the next pass
-    tracker.signature = signature;
-    return "replaced";
-}
-
-/*
- * Messages of running jobs, shown as persistent Moorhen snackbars (they replace MoorhenWrapper's legend toast):
- * - no_data_msg (e.g. "Waiting for results ..."), until the first structure or map is loaded;
- * - the legend file (e.g. CCP4Build's "Cycle 3: Nres=120 (80%), R/Rfree=..."), re-read on every pass.
- * Both are short HTML strings; snackbars show plain text.
- * A short "... updated" snackbar also flags each pass that replaced a structure or maps.
- */
-const noDataTag = "cloud-no-data";
-const legendTag = "cloud-legend";
-const updatedTag = "cloud-updated";
-
-function htmlToText(html: string): string {
-    return (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "").replace(/\s+/g, " ").trim();
-}
-
-/** Show `message` (HTML) in a snackbar that stays (with a close button) until closed; a later one with the same tag replaces it */
-function showStatus(instance: MoorhenInstance, tag: string, html: string): void {
-    const message = htmlToText(html);
-    if (message) instance.snackbar.enqueueSnackbar({ message, variant: "info", autoHide: false, tag });
-}
-
-function closeStatus(instance: MoorhenInstance, tag: string): void {
-    instance.snackbar.closeSnackbarByTag({ tag });
-}
-
-function startUpdates(instance: MoorhenInstance, inputs: UpdatableInput[], interval: number, noDataMsg: string, legendURL: string | null): void {
-    const trackers: UpdateTracker[] = inputs.map(input => ({ input, uniqueIDs: [], signature: null }));
-    let waitingForData = !!noDataMsg;
-    let legend: string | null = null;
-    if (waitingForData) showStatus(instance, noDataTag, noDataMsg);
-
-    const updateLegend = async () => {
-        if (!legendURL) return;
-        try {
-            const text = new TextDecoder().decode(await fetchBytes(legendURL));
-            if (text === legend) return;
-            legend = text;
-            showStatus(instance, legendTag, text);
-        } catch (err) {
-            // not written yet: keep the current message
-        }
-    };
-
-    const pass = async () => {
-        const legendDone = updateLegend();
-        // one fetch per URL per pass: the map and difference map usually come from the same MTZ file
-        const fetches = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
-        for (const tracker of trackers) {
-            const url = tracker.input.url;
-            if (!fetches.has(url)) {
-                const bytes = fetchBytes(url);
-                bytes.catch(() => {}); // reported below, when awaited
-                fetches.set(url, bytes);
-            }
-        }
-        // molecules first, sequentially: Coot commands are queued anyway
-        const ordered = [...trackers.filter(t => t.input.type == "pdb"), ...trackers.filter(t => t.input.type == "mtz")];
-        const replaced = new Set<UpdatableInput["type"]>();
-        for (const tracker of ordered) {
-            try {
-                if ((await updateInput(instance, tracker, await fetches.get(tracker.input.url)!)) == "replaced")
-                    replaced.add(tracker.input.type);
-            } catch (err) {
-                console.log(`view-update: ${tracker.input.url} not updated (will retry)`, err);
-            }
-        }
-        await legendDone;
-        if (replaced.size > 0) {
-            const what = replaced.has("pdb") && replaced.has("mtz") ? "Model and maps" : replaced.has("pdb") ? "Model" : "Maps";
-            instance.snackbar.enqueueSnackbar({ message: what + " updated", variant: "success", autoHideDuration: 3000, tag: updatedTag });
-        }
-        if (waitingForData && trackers.some(t => t.uniqueIDs.length > 0)) {
-            waitingForData = false;
-            closeStatus(instance, noDataTag);
-        }
-        // the next pass starts once this one is done, so slow passes never overlap
-        setTimeout(pass, interval);
-    };
-    pass();
-}
-
-/** Colour (0–1) of the extra MTZ maps, see showMainMapsOnly */
+/** Colour (0-1) of the extra MTZ maps, see showMainMapsOnly */
 const extraMapColour = { r: 1.0, g: 0.843, b: 0.0 }; // gold
 
 /**
@@ -435,75 +264,58 @@ async function launchApp(params: WebCootParams, options: LaunchOptions): Promise
 
     if (params.mode == "view-update") {
         // dictionaries (and maps given as files) once; structures and MTZ files are loaded and kept up to date
-        // by startUpdates, as the job may not have written them yet
-        const updatable = params.inputFiles.filter((f): f is UpdatableInput => f.type == "pdb" || f.type == "mtz");
+        // by startCloudUpdates, as the job may not have written them yet
+        const updatable = params.inputFiles
+            .filter((f): f is CloudUpdateInput => f.type == "pdb" || f.type == "mtz")
+            .map(f => ({ ...f, url: absoluteURL(f.url) }));
         await loadInputFiles(
             instance,
             params.inputFiles.filter(f => f.type != "pdb" && f.type != "mtz")
         );
         const legend = params.inputFiles.find((f): f is Extract<InputFile, { type: "legend" }> => f.type == "legend");
-        startUpdates(
-            instance,
-            updatable,
-            params.interval && params.interval > 0 ? params.interval : defaultUpdateInterval,
-            params.no_data_msg ?? "",
-            legend?.args[0] ?? null
-        );
+        moorhen.startCloudUpdates(instance, updatable, params.interval, params.no_data_msg ?? "", legend ? absoluteURL(legend.args[0]) : null);
         return;
     }
 
     await loadInputFiles(instance, params.inputFiles);
-    // what changes from now on is saved on exit (getCloudExitData)
-    if (options.jobHost) moorhen.trackCloudChanges(instance);
     // after loading: loading centres on the last molecule
-    moorhen.restoreCloudView(instance, params.viewSettings);
+    await moorhen.restoreCloudView(instance, params.viewSettings);
 }
 
-function runWebCoot(params: WebCootParams): void {
-    sf_meta = params.sf_meta;
-    const options: LaunchOptions = { viewOnly: !!params.mode?.startsWith("view"), jobHost: true };
-
-    BACKUPS = [];
-
-    if (!params.wdirURL) {
-        launchApp(params, options);
+/** Read the backups of the job in work directory `wdirURL` into BACKUPS */
+async function loadBackups(wdirURL: string): Promise<void> {
+    let text: string;
+    try {
+        text = await fetchFile(wdirURL + "/" + backupsFPath);
+    } catch (e) {
+        alert("WebCoot backup directory not found. Backups are not available.");
         return;
     }
+    try {
+        const list = JSON.parse(text);
+        if (Array.isArray(list)) BACKUPS = list;
+    } catch (e) {
+        // no backup list yet
+    }
+    // The backups themselves are loaded in the background, without waiting. Slightly risky but should work
+    // given webcoot start-up times. Rewrite this in case of problems
+    BACKUPS.forEach((backup, backupNo) => {
+        if (!backup.data)
+            fetchFile(wdirURL + "/" + backupFPrefix + backup.serNo).then(
+                txt => {
+                    backup.data = txt;
+                },
+                () => alert("Backup #" + backupNo + " could not be obtained")
+            );
+    });
+}
 
-    // work directory URL given, find and load backups
-    const wdirURL = params.wdirURL;
-    fetchFile(
-        wdirURL + "/" + backupsFPath,
-        text => {
-            // Get the backups list
-            try {
-                BACKUPS = JSON.parse(text);
-            } catch (e) {
-                BACKUPS = [];
-            }
-            // Load backups in the background, without waiting. Slightly risky but
-            // should work given webcoot start-up times. Rewrite this in case of
-            // problems
-            BACKUPS.forEach((backup, backupNo) => {
-                if (!backup.data)
-                    fetchFile(
-                        wdirURL + "/" + backupFPrefix + backup.serNo,
-                        txt => {
-                            backup.data = txt;
-                        },
-                        null,
-                        () => alert("Backup #" + backupNo + " could not be obtained")
-                    );
-            });
-            // start WebCoot
-            launchApp(params, options);
-        },
-        null,
-        () => {
-            alert("WebCoot backup directory not found. Backups are not available.");
-            launchApp(params, options);
-        }
-    );
+async function runWebCoot(params: WebCootParams): Promise<void> {
+    sf_meta = params.sf_meta;
+    BACKUPS = [];
+    // work directory URL given: find and load backups
+    if (params.wdirURL) await loadBackups(params.wdirURL);
+    await launchApp(params, { viewOnly: !!params.mode?.startsWith("view"), jobHost: true });
 }
 
 /**
@@ -525,7 +337,7 @@ function mtzMaps(labels: string | undefined): MtzMapRequest[] | undefined {
 /** webcoot_viewer.html (GemmiMol replacement): view-only, no jsCoFE job behind it */
 async function runWebCootViewer(params: WebCootViewerParams): Promise<void> {
     const inputFiles: InputFile[] = [];
-    if (params.lib_uri) inputFiles.push({ type: "ligand", url: params.lib_uri, codes: [] });
+    if (params.lib_uri) inputFiles.push({ type: "ligand", url: params.lib_uri });
     if (params.xyz_uri) inputFiles.push({ type: "pdb", url: params.xyz_uri });
     if (params.mtz_uri) inputFiles.push({ type: "mtz", url: params.mtz_uri, maps: mtzMaps(params.mapLabels) });
     if (params.map_uri) inputFiles.push({ type: "map", url: params.map_uri });
